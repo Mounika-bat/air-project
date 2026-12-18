@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cars93 Data Insights</title>
+  <style>
+    :root {
+      --navy: #102a43;
+      --blue: #2563eb;
+      --paper: #ffffff;
+      --mist: #f4f7fb;
+      --line: #dbe4ee;
+      --text: #243b53;
+      --muted: #627d98;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Segoe UI, Arial, sans-serif;
+      color: var(--text);
+      background: var(--mist);
+    }
+    header {
+      background: var(--navy);
+      color: white;
+      padding: 28px 5%;
+    }
+    header h1 { margin: 0 0 6px; font-size: 30px; }
+    header p { margin: 0; color: #bcccdc; }
+    main { width: 90%; max-width: 1400px; margin: 24px auto 48px; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 3px 12px rgba(16,42,67,.06);
+    }
+    .card strong { display: block; margin-top: 7px; font-size: 24px; color: var(--blue); }
+    .card span { color: var(--muted); font-size: 13px; }
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 22px;
+    }
+    h2 { margin-top: 0; color: var(--navy); }
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .chart img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
+    input {
+      width: 320px;
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font: inherit;
+    }
+    button {
+      border: 0;
+      border-radius: 6px;
+      background: var(--blue);
+      color: white;
+      padding: 9px 14px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { background: #edf3f8; }
+    #insights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .insight { border-left: 4px solid var(--blue); }
+    .pagination { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    #query-results { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    #query-results .query { overflow-x: auto; }
+    #query-results h3 { font-size: 15px; }
+    @media (max-width: 900px) {
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      .charts, #query-results { grid-template-columns: 1fr; }
+      #insights { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Cars93 Data Insights</h1>
+    <p>Cleaned vehicle data, database queries, and interactive project results</p>
+  </header>
+
+  <main>
+    <section class="cards" id="summary-cards"></section>
+
+    <section id="insights"></section>
+
+    <section class="panel">
+      <h2>Visual Analysis</h2>
+      <div class="charts">
+        <div class="chart"><img src="/static/charts/price_distribution.png" alt="Price distribution"></div>
+        <div class="chart"><img src="/static/charts/price_by_type.png" alt="Price by vehicle type"></div>
+        <div class="chart"><img src="/static/charts/horsepower_mpg.png" alt="Horsepower and highway MPG"></div>
+        <div class="chart"><img src="/static/charts/origin_type.png" alt="Vehicle origin and type"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>SQL Query Results</h2>
+      <div id="query-results"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Cleaned Vehicle Records</h2>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search make, manufacturer, or type">
+        <button id="search-button">Search</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Make</th><th>Manufacturer</th><th>Type</th><th>Origin</th>
+              <th>Price</th><th>Horsepower</th><th>City MPG</th><th>Highway MPG</th>
+            </tr>
+          </thead>
+          <tbody id="cars-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button id="previous">Previous</button>
+        <span id="page-label"></span>
+        <button id="next">Next</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentPage = 1;
+
+    async function loadSummary() {
+      const data = await fetch("/api/summary").then(r => r.json());
+      const cards = [
+        ["Vehicles", data.vehicle_count],
+        ["Average price", `$${data.average_price}k`],
+        ["Median price", `$${data.median_price}k`],
+        ["Average highway MPG", data.average_mpg],
+        ["Manufacturers", data.manufacturer_count]
+      ];
+      document.getElementById("summary-cards").innerHTML = cards.map(([label, value]) =>
+        `<article class="card"><span>${label}</span><strong>${value}</strong></article>`
+      ).join("");
+    }
+
+    async function loadInsights() {
+      const data = await fetch("/api/insights").then(r => r.json());
+      const items = [
+        ["Highest Price", `${data.highest_price.name} - $${data.highest_price.value}k`],
+        ["Most Efficient", `${data.most_efficient.name} - ${data.most_efficient.value} MPG`],
+        ["Most Powerful", `${data.most_powerful.name} - ${data.most_powerful.value} HP`]
+      ];
+      document.getElementById("insights").innerHTML = items.map(([label, value]) =>
+        `<article class="card insight"><span>${label}</span><strong>${value}</strong></article>`
+      ).join("");
+    }
+
+    function tableHtml(rows) {
+      if (!rows.length) return "<p>No results.</p>";
+      const columns = Object.keys(rows[0]);
+      return `<table><thead><tr>${columns.map(c =>
+        `<th>${c.replaceAll("_", " ")}</th>`
+      ).join("")}</tr></thead><tbody>${rows.map(row =>
+        `<tr>${columns.map(c => `<td>${row[c] ?? ""}</td>`).join("")}</tr>`
+      ).join("")}</tbody></table>`;
+    }
+
+    async function loadQueries() {
+      const data = await fetch("/api/queries").then(r => r.json());
+      document.getElementById("query-results").innerHTML = Object.entries(data).map(([title, rows]) =>
+        `<article class="query"><h3>${title}</h3>${tableHtml(rows)}</article>`
+      ).join("");
+    }
+
+    async function loadCars() {
+      const search = document.getElementById("search").value;
+      const data = await fetch(`/api/cars?page=${currentPage}&per_page=20&search=${encodeURIComponent(search)}`).then(r => r.json());
+      document.getElementById("cars-body").innerHTML = data.cars.map(car => `
+        <tr>
+          <td>${car.make}</td><td>${car.manufacturer}</td><td>${car.type}</td><td>${car.origin}</td>
+          <td>$${Number(car.price).toFixed(1)}k</td><td>${car.horsepower}</td>
+          <td>${car.mpg_city}</td><td>${car.mpg_highway}</td>
+        </tr>
+      `).join("");
+      const pages = Math.max(1, Math.ceil(data.total / data.per_page));
+      document.getElementById("page-label").textContent = `Page ${data.page} of ${pages}`;
+      document.getElementById("previous").disabled = data.page <= 1;
+      document.getElementById("next").disabled = data.page >= pages;
+    }
+
+    document.getElementById("search-button").addEventListener("click", () => {
+      currentPage = 1;
+      loadCars();
+    });
+    document.getElementById("search").addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        currentPage = 1;
+        loadCars();
+      }
+    });
+    document.getElementById("previous").addEventListener("click", () => {
+      currentPage -= 1;
+      loadCars();
+    });
+    document.getElementById("next").addEventListener("click", () => {
+      currentPage += 1;
+      loadCars();
+    });
+
+    loadSummary();
+    loadInsights();
+    loadQueries();
+    loadCars();
+  </script>
+</body>
+</html>
